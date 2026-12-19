@@ -11,6 +11,10 @@
 -- | description leaves a field out, so the first print is not the input);
 -- | where an `.expected` file sits beside it, the print must be that file.
 -- |
+-- | And `STATE.md` is current: the parts of it between the generated
+-- | markers are what the descriptions say (`scripts/state-doc.sh` rewrites
+-- | them).
+-- |
 -- | This is the same check `beam/conformance.sh` makes of the group
 -- | documents in Bosun's own repository, without the BEAM.
 module Test.Bosun.State.Main (main) where
@@ -18,7 +22,9 @@ module Test.Bosun.State.Main (main) where
 import Prelude
 
 import Bosun.Protocol.ServeState (printServeState, readServeState)
+import Bosun.Protocol.ServeState as Router
 import Bosun.Protocol.State (printState, readState)
+import Bosun.Protocol.State as Group
 import Data.Argonaut.Parser (jsonParser)
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -33,19 +39,12 @@ import Effect.Exception (throw)
 import Node.Encoding (Encoding(..))
 import Node.FS.Sync (exists, readTextFile, readdir)
 
--- | Run from this package's directory the vectors are `vectors/`; run from
--- | the workspace that holds it they are one directory down.
-vectorsDir :: Effect String
-vectorsDir = do
-  here <- exists "vectors"
-  pure (if here then "vectors" else "state/vectors")
-
 main :: Effect Unit
 main = do
-  root <- vectorsDir
-  groupFails <- checkDir (root <> "/state") groupCase
-  routerFails <- checkDir (root <> "/serve-state") routerCase
-  let fails = groupFails <> routerFails
+  groupFails <- checkDir "vectors/state" groupCase
+  routerFails <- checkDir "vectors/serve-state" routerCase
+  docFails <- checkStateDoc
+  let fails = groupFails <> routerFails <> docFails
   unless (Array.null fails) do
     for_ fails \why -> log ("  ✗ " <> why)
     throw (show (Array.length fails) <> " vector(s) failed")
@@ -102,3 +101,26 @@ routerCase { name, text, expected } =
 
 isRefused :: String -> Boolean
 isRefused = isJust <<< String.stripPrefix (Pattern "refused-")
+
+-- | The generated parts of `STATE.md`, each between its own pair of marker
+-- | lines, filled as `scripts/state-doc.sh` fills them.
+checkStateDoc :: Effect (Array String)
+checkStateDoc = do
+  text <- readTextFile UTF8 "STATE.md"
+  let
+    parts =
+      [ { open: "<!-- generated: scripts/state-doc.sh -->", close: "<!-- end generated -->", body: Group.document }
+      , { open: "<!-- generated router: scripts/state-doc.sh -->", close: "<!-- end generated router -->", body: Router.document }
+      ]
+    check part = case String.indexOf (Pattern part.open) text, String.indexOf (Pattern part.close) text of
+      Just from, Just to | to >= from ->
+        let
+          start = from + String.length part.open
+          between = String.take (to - start) (String.drop start text)
+        in
+          if between == "\n\n" <> part.body <> "\n\n" then Nothing
+          else Just ("STATE.md: " <> part.open <> " is stale; run scripts/state-doc.sh")
+      _, _ -> Just ("STATE.md: markers not found: " <> part.open)
+    fails = Array.mapMaybe check parts
+  log (if Array.null fails then "  ✓ STATE.md is current" else "  ✗ STATE.md")
+  pure fails
