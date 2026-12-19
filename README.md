@@ -1,6 +1,6 @@
 # bosun-state
 
-The `/state` wire contract of [Bosun](../README.md): the JSON documents a
+The `/state` wire contract of Bosun (`afcondon/bosun`): the JSON documents a
 Bosun resident answers on `GET /state`, each described once, with
 [Hawser](https://github.com/afcondon/purescript-hawser).
 
@@ -34,7 +34,8 @@ readServeState json   -- Either String ServeState: the router's document
 `vectors/state/` and `vectors/serve-state/` hold documents that running
 residents answered, plus constructed ones. A `refused-*` document must not
 read; an `.expected` file beside a document says what printing it again
-gives. `spago test` checks every one.
+gives. `spago test` checks every one, and checks that the generated tables
+in `STATE.md` are current; `scripts/state-doc.sh` rewrites them.
 
 ## Licence
 
