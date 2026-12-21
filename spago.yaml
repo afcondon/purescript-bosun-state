@@ -38,8 +38,5 @@ package:
 
 workspace:
   packageSet:
-    registry: 77.13.1
-  extraPackages:
-    # Published after package set 77.13.1 was cut; taken as the registry
-    # version, not by path.
-    hawser: "0.1.1"
+    registry: 87.4.0
+  extraPackages: {}
